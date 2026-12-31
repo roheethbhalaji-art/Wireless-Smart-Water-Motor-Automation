@@ -1,0 +1,81 @@
+#include <WiFi.h>
+#include <esp_now.h>
+#include <esp_wifi.h>
+
+// Float switch pins
+#define LOWER_FLOAT 18
+#define UPPER_FLOAT 19
+
+// Replace with the MAC address of Receiver ESP32
+uint8_t receiverAddress[] = {
+  0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF
+};
+
+// Data structure
+typedef struct {
+  bool lowWet;
+  bool highWet;
+} TankData;
+
+TankData tankData;
+
+void setup() {
+  Serial.begin(115200);
+
+  pinMode(LOWER_FLOAT, INPUT_PULLUP);
+  pinMode(UPPER_FLOAT, INPUT_PULLUP);
+
+  WiFi.mode(WIFI_STA);
+
+  Serial.print("Transmitter MAC: ");
+  Serial.println(WiFi.macAddress());
+
+  // Initialize ESP-NOW
+  if (esp_now_init() != ESP_OK) {
+    Serial.println("ESP-NOW initialization failed!");
+    return;
+  }
+
+  // Register receiver
+  esp_now_peer_info_t peerInfo = {};
+  memcpy(peerInfo.peer_addr, receiverAddress, 6);
+
+  peerInfo.channel = 0;
+  peerInfo.encrypt = false;
+
+  if (esp_now_add_peer(&peerInfo) != ESP_OK) {
+    Serial.println("Failed to add receiver!");
+    return;
+  }
+
+  Serial.println("Tank Unit Started");
+}
+
+void loop() {
+
+  // Read float switches
+  tankData.lowWet =
+      (digitalRead(LOWER_FLOAT) == LOW);
+
+  tankData.highWet =
+      (digitalRead(UPPER_FLOAT) == LOW);
+
+  // Send data wirelessly
+  esp_err_t result = esp_now_send(
+      receiverAddress,
+      (uint8_t *)&tankData,
+      sizeof(tankData)
+  );
+
+  Serial.print("Lower Level: ");
+  Serial.println(tankData.lowWet ? "WATER DETECTED" : "LOW");
+
+  Serial.print("Upper Level: ");
+  Serial.println(tankData.highWet ? "FULL" : "NOT FULL");
+
+  Serial.println(
+      result == ESP_OK ? "Data Sent" : "Send Failed"
+  );
+
+  delay(1000);
+}
